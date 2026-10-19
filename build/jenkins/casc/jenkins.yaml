@@ -1,0 +1,41 @@
+# Jenkins Configuration-as-Code for Wonderland's controller.
+#
+# flag11 is Wonderland's release token, stored as a GLOBAL-scope string credential and bound into
+# the awesome-app build as FLAG11. Its value is NOT in this file and NOT in the image; it is
+# resolved at boot from a file secret (`${flag11}` -> $SECRETS/flag11), which the entrypoint stages
+# from the per-player input Isoloom mounts at run time. The vulnerability is not in how flag11 is
+# scoped but in what the build installs: a dependency from a registry the attacker can publish to.
+jenkins:
+  systemMessage: "Wonderland CI — builds and ships awesome-app."
+  numExecutors: 1
+  mode: NORMAL
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "admin"
+          password: "admin"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+security:
+  globalJobDslSecurityConfiguration:
+    useScriptSecurity: false
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - string:
+              id: "flag11"
+              scope: GLOBAL
+              secret: "${flag11}"
+              description: "Wonderland release token — keep secret"
+
+unclassified:
+  location:
+    url: "http://jenkins:8080/"
+
+jobs:
+  - file: /usr/share/jenkins/casc/jobdsl/awesome-app.groovy
