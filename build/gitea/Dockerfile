@@ -4,7 +4,8 @@
 # (seed.sh), which also creates the Wonderland org. No challenge secret lives here — awesome-app's
 # requirements.txt does carry the registry's (fixed, seeded) publish token, which is the point of
 # the challenge, but never the per-player flag.
-FROM gitea/gitea:1.22
+# gitea/gitea:1.22, pinned to its multi-arch digest as resolved on 2026-11-11.
+FROM gitea/gitea:1.22@sha256:538658de667c5d098a274f2f63aa6ec891d88f670cdd5282cf27221ba747dda4
 
 ENV GITEA_WORK_DIR=/data \
     GITEA_ADMIN_USER=wonderland_admin \

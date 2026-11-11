@@ -13,7 +13,8 @@
 # per-player flag; the flag is a Jenkins credential injected at run time on the jenkins machine.
 
 # --- builder: build the benign pygryphon 1.0.13 wheel that seeds the registry --------------------
-FROM python:3.12-slim AS builder
+# python:3.12-slim, pinned to its multi-arch digest as resolved on 2026-11-11.
+FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS builder
 WORKDIR /src
 COPY pygryphon-src/ /src/
 RUN pip install --no-cache-dir build setuptools wheel \
@@ -21,7 +22,8 @@ RUN pip install --no-cache-dir build setuptools wheel \
  && ls -l dist/
 
 # --- registry ------------------------------------------------------------------------------------
-FROM pypiserver/pypiserver:v2.3.2
+# pypiserver/pypiserver:v2.3.2, pinned to its multi-arch digest as resolved on 2026-11-11.
+FROM pypiserver/pypiserver:v2.3.2@sha256:286ce50e4a53b3fbc880d944d6a5e010ca6ccb1fe2ecad669b9f00a349107b20
 
 # Seed the benign package and the htpasswd. The server runs as the `pypiserver` user (uid 9898);
 # the baked package directory and auth file are owned/readable accordingly.
