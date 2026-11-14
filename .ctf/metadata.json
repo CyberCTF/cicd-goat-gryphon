@@ -2,12 +2,12 @@
   "project_name": "cyberlabs-cicd-goat-gryphon",
   "slug": "cicd-goat-gryphon",
   "title": "Gryphon: dependency chain abuse via a package registry",
-  "description": "A Jenkins controller builds Wonderland's awesome-app service (hosted on Gitea) on a schedule. awesome-app installs the pygryphon dependency from Wonderland's internal Python package registry; its requirements.txt embeds the registry token in the index URL, and that same token also grants publish (OWASP CICD-SEC-6). An attacker recovers the token, builds a poisoned pygryphon at a higher version and publishes it to the registry; pip resolves the dependency to the attacker's version, so the dependency's code runs inside the awesome-app build and exfiltrates a release token the pipeline binds from the Jenkins credential store (OWASP CICD-SEC-3, Dependency Chain Abuse). Reproduces the \"Gryphon\" challenge from CI/CD Goat.",
+  "description": "A Jenkins pipeline builds the Wonderland/awesome-app service from Gitea and installs its pygryphon dependency from an internal Python package registry, whose token, embedded in requirements.txt, also grants publish. Publish a poisoned pygryphon at a higher version so the build runs your code and exfiltrates the flag11 release token (OWASP CICD-SEC-3 and CICD-SEC-6).",
   "category": "cicd",
   "difficulty": 3,
   "evidence_kind": "SECRET",
   "capabilities": [
     "dependency-chain-registry"
   ],
-  "question": "Abuse Wonderland's internal package registry to publish a poisoned pygryphon dependency, execute code inside the awesome-app pipeline, and exfiltrate the flag11 release token from the Jenkins credential store."
+  "question": "Submit the value of the flag11 release token, exfiltrated by a poisoned pygryphon running inside the awesome-app pipeline, exactly as recovered."
 }
