@@ -1,14 +1,16 @@
-## Where you start
+## Your accounts
 
 You start with no account on any service.
 
-| Service | Where | What you can do without an account |
+| Service | Username | Password |
 | --- | --- | --- |
-| Gitea | `gitea` machine, web port | Browse and clone the public `Wonderland/awesome-app` |
-| Package registry | `registry` machine, web port | A PyPI-style index; downloading or uploading a package needs its token |
-| Jenkins | `jenkins` machine, web port | Nothing: Jenkins asks you to sign in |
+| Gitea | — | — |
+| Package registry | — | — |
+| Jenkins | — | — |
 
-The machines' addresses are on the lab page once the lab is running.
+The public `Wonderland/awesome-app` on Gitea clones without an account; the package registry and
+Jenkins both require credentials you don't start with. The machines' addresses (`gitea`,
+`registry`, `jenkins`) are on the lab page once it's running.
 
 ```
 git clone http://<gitea address>/Wonderland/awesome-app.git
