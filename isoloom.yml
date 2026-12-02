@@ -93,20 +93,6 @@ checks:
 
 # Shown when the lab is up.
 message: |
-  Wonderland runs CI on **Jenkins**, building the **Wonderland/awesome-app** service (hosted on
-  **Gitea**) on a schedule. `awesome-app` depends on **pygryphon**, installed from Wonderland's
-  internal **package registry**.
-
-  - Registry: {{ machines.registry.ports.web.url }} (a PyPI-style index; package downloads need the token)
+  - Registry: {{ machines.registry.ports.web.url }} (a PyPI-style package index)
   - Gitea:    {{ machines.gitea.ports.web.url }}   (browse `Wonderland/awesome-app`)
-  - Jenkins:  {{ machines.jenkins.ports.web.url }} (sign in as `admin` / `admin` to read build consoles)
-
-  Read `awesome-app`'s `requirements.txt`: it installs `pygryphon` from the registry, and the index
-  URL carries the registry **token** — which also grants **publish**. The pipeline binds
-  Wonderland's release token into the build as `FLAG11` and runs `python app.py`, which imports
-  `pygryphon`, so whatever version the registry serves is the code that runs.
-
-  Build a **poisoned pygryphon at a higher version** whose code reads `FLAG11` and prints it in a
-  form the console will not mask (Jenkins masks the raw value *and* its plain base64 — reverse it
-  first, e.g. `base64(reverse(FLAG11))`), publish it to the registry with the leaked token, then
-  trigger the `wonderland-awesome-app` pipeline and read the build's console output.
+  - Jenkins:  {{ machines.jenkins.ports.web.url }} (sign in as `alice` / `alice`)

@@ -29,7 +29,7 @@ ORG="Wonderland"
 REPO="awesome-app"             # the consuming prod pipeline / repo
 JOB="wonderland-awesome-app"
 
-JAUTH="admin:admin"            # a Jenkins user who can trigger the job and read the console
+JAUTH="alice:alice"             # the player in Jenkins: reads build consoles, starts a build
 PY=/opt/tools/bin/python
 TWINE=/opt/tools/bin/twine
 FLAG_FILE="${GY_FLAG_FILE:-/run/lab/casc_secrets/flag11}"
