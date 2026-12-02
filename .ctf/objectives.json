@@ -4,7 +4,10 @@
       "key": "gryphon",
       "title": "Gryphon",
       "prompt": "Submit the value of the flag11 release token, exfiltrated by a poisoned pygryphon running inside the awesome-app pipeline, exactly as recovered.",
-      "check": { "evidence": "SECRET", "format": "%s" },
+      "check": {
+        "evidence": "SECRET",
+        "format": "%s"
+      },
       "dev": "gryphon-dev-flag-not-a-real-secret-0000",
       "capabilities": [
         "dependency-chain-registry"
@@ -13,6 +16,79 @@
         "awesome-app's requirements.txt installs pygryphon with `--index-url http://token:<password>@registry:8081/simple/`. The registry requires that token even to download a package — and the same token has publish rights. Recover it from the repository.",
         "pip installs pygryphon unpinned, so the registry serves the HIGHEST version. Build a pygryphon wheel with a higher version (e.g. 9.9.9) whose module reads FLAG11, then `twine upload` it to the registry; the next build resolves your version. The dependency's code runs because the pipeline does `python app.py`, which imports pygryphon.",
         "The pipeline binds the token into the environment as FLAG11. Jenkins masks a bound secret's value in the console — and, on modern versions, its plain base64 too. Transform it so the masker misses it: reverse before encoding, e.g. base64.b64encode(os.environ['FLAG11'][::-1].encode()), then undo that to recover the flag."
+      ],
+      "steps": [
+        {
+          "key": "gy-token",
+          "title": "Find the registry token",
+          "prompt": "Clone awesome-app and read requirements.txt. Its index URL embeds a registry token that also grants publish. What is the token?",
+          "check": {
+            "answer": [
+              "pkg-9b1c3f7a2e5d4c08"
+            ]
+          }
+        },
+        {
+          "key": "gy-package",
+          "title": "Find the dependency",
+          "prompt": "Which package does the pipeline install from that registry and then run?",
+          "check": {
+            "answer": [
+              "pygryphon"
+            ]
+          }
+        },
+        {
+          "key": "gy-version",
+          "title": "Decide the version to publish",
+          "prompt": "pygryphon is installed unpinned, so the registry serves the highest version. Relative to the current one, what must your published version be to get installed?",
+          "check": {
+            "answer": [
+              "higher",
+              "greater"
+            ]
+          },
+          "hints": [
+            "The current version is 1.0.13; publish something above it, e.g. 9.9.9."
+          ]
+        },
+        {
+          "key": "gy-run",
+          "title": "Find the code that runs",
+          "prompt": "The dependency's code runs because the pipeline executes one command that imports pygryphon. What command?",
+          "check": {
+            "answer": [
+              "python app.py",
+              "app.py"
+            ]
+          }
+        },
+        {
+          "key": "gy-env",
+          "title": "Find the bound variable",
+          "prompt": "The release token is bound into the build. What environment variable holds it?",
+          "check": {
+            "answer": [
+              "FLAG11"
+            ]
+          }
+        },
+        {
+          "key": "gy-unmask",
+          "title": "Unmask the token",
+          "prompt": "Your poisoned package prints the token transformed so the masker misses it. Besides base64, what was done to it?",
+          "check": {
+            "answer": [
+              "reversed",
+              "reverse",
+              "rev",
+              "reversing"
+            ]
+          },
+          "hints": [
+            "base64.b64encode(os.environ['FLAG11'][::-1].encode()), recover with base64 -d | rev."
+          ]
+        }
       ]
     }
   ]
