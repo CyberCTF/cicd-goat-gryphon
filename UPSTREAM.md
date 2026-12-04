@@ -1,95 +1,64 @@
 # Upstream
 
-This lab reproduces one challenge — **Gryphon** — from CI/CD Goat.
+This lab is a **faithful split** of one challenge — **Gryphon** — from CI/CD Goat. It reproduces
+upstream's GitLab stack so upstream's own [`solutions/gryphon.md`](https://github.com/cider-security-research/cicd-goat/blob/main/solutions/gryphon.md)
+works step for step. It is not a reinterpretation.
 
 | What | Source | Licence |
 | --- | --- | --- |
-| The "Gryphon" challenge (Dependency Chain Abuse via a package registry) | [CI/CD Goat](https://github.com/cider-security-research/cicd-goat) by Cider Security (now Palo Alto Networks) | Apache-2.0 |
+| The "Gryphon" challenge (Dependency Chain Abuse via a package registry) | [CI/CD Goat](https://github.com/cider-security-research/cicd-goat) by Cider Security (now Palo Alto Networks), tag **1.2.7** (commit `0ed10925f3983857cf219b2ac1c327b861fcccca`) | Apache-2.0 |
 | Security classes | [OWASP CICD-SEC-3: Dependency Chain Abuse](https://owasp.org/www-project-top-10-ci-cd-security-risks/CICD-SEC-03-Dependency-Chain-Abuse), [CICD-SEC-6: Insufficient Credential Hygiene](https://owasp.org/www-project-top-10-ci-cd-security-risks/CICD-SEC-06-Insufficient-Credential-Hygiene) | — |
 
-Only the *vulnerability* is reproduced, not upstream's full CI/CD stack. The lab is three machines —
-a package registry, a Gitea git host and a Jenkins controller — which is the minimum this attack
-needs: a pipeline that installs a dependency from a registry, a registry the attacker can publish
-to, and a repository that leaks the registry credential.
+## What is vendored from upstream
 
-Nothing is vendored from upstream. The `pygryphon` package, the `awesome-app` service and its
-`Jenkinsfile` are **original** minimal code authored here. The per-player flag is injected into the
-Jenkins credential store at run time, so each player exfiltrates their own flag and nothing but the
-challenge idea comes from upstream.
+Gryphon is CI/CD Goat's **GitLab** challenge, so this lab vendors upstream's GitLab stack, verbatim
+except where noted below:
+
+- `build/gitlab/` — upstream `gitlab/`: the GitLab image (`gitlab/gitlab-ee:15.11.13` + Terraform +
+  Docker CLI + twine), `run.sh`, `gitlab.tf` (the Gryphon users, groups, projects, the reused
+  `TOKEN`, `FLAG11` and `SSH_KEY` variables, branch protection), `resources/gryphon/` (tokens and
+  the pipeline schedules), `askpass.py`, `check_git.py`, `cert/`, and the three repositories
+  (`pygryphon`, `awesome-app`, `nest-of-gold`) with their `.gitlab-ci.yml`, Dockerfiles and sources.
+- `build/gitlab-runner/` — upstream `gitlab-runner/`: the privileged Docker-executor runner.
+- `build/prod/` — upstream `prod/`: the production deploy host (its own dockerd + sshd + lighttpd).
+- The `docker` machine is upstream's `docker:20.10.21-dind` service, used as-is.
+
+Upstream's GitLab is dedicated to Gryphon (the other CI/CD Goat challenges live on its Jenkins and
+Gitea hosts, which this split does not include), so `gitlab.tf` needed no trimming — it already
+provisions only Gryphon's resources.
+
+## Deviations (only what Isoloom / the launcher require)
+
+1. **Per-player flag.** Upstream bakes a fixed `Flag11` (`7ED44218-…`) into the nest-of-gold
+   `FLAG11` CI variable. Here the flag is issued per player and mounted by the launcher as a file;
+   `build/gitlab/run.sh` exports it as `TF_VAR_flag11` and `gitlab.tf` sets the variable from
+   `var.flag11`. An offline start (local, CI) keeps Terraform's inert dev placeholder
+   (`.ctf/objectives.json` `dev`), so the lab still comes up and is solvable. `FLAG11` stays
+   **masked** (nest-of-gold is public, so an unmasked value would leak in its job log).
+2. **Repositories pushed without history.** Upstream ships each repo with its real git history (a
+   renamed `not.git` dir) and `git push`es it. This lab vendors the repositories' working trees only
+   (history is not part of the challenge) and `build/gitlab/repositories.sh` commits them fresh.
+3. **Ports.** The GitLab web (80) and container registry (5050) ports are published on dynamic host
+   ports (`publish: true`), so two labs never collide; there are no fixed host ports in the spec.
+4. **Brief / credentials.** `.ctf/brief.md` lists the player's starting account (GitLab
+   `alice` / `ali12345`), as the launcher shows it.
+5. **Self-check.** The automated solver (`build/prod/gy-solve.sh`, run as an Isoloom in-machine
+   check from `prod`) is a port of upstream's `tests/test_gryphon.py`: it publishes the poisoned
+   pygryphon as alice, triggers the awesome-app and nest-of-gold pipelines, and asserts the
+   per-player Flag11 lands in prod's `web` container logs — upstream's own assertion, without an
+   external attacker server and without ever printing the flag.
+
+Everything else — the attack, the two-pipeline chain, the GitLab/runner/dind/prod topology, the
+hostnames (`gitlab`, `docker`, `prod`), the tokens, the users, the `.gitlab-ci.yml` files and the
+poisoned-package payload — is upstream's.
 
 ## The upstream mechanic
 
-Upstream Gryphon chains two pipelines on a GitLab instance:
-
-1. A compromised GitLab account maintains the `pygryphon` **PyPI package**, served from GitLab's
-   package registry. The `awesome-app` project depends on it (its `requirements.txt` installs
-   `pygryphon` via `--extra-index-url http://token:<PAT>@gitlab/.../pypi/simple`).
-2. By publishing a malicious `pygryphon`, the attacker runs code in the `awesome-app` pipeline,
-   where they steal a reused PAT (`$TOKEN`) and use it to push a poisoned `python:3.8` base image to
-   the `nest-of-gold` project's **container registry**.
-3. `nest-of-gold`'s scheduled pipeline builds `FROM gitlab:5050/.../python:3.8` — the poisoned base
-   image — whose fake `python3` binary exfiltrates **Flag11**.
-
-The defining lesson is step 1 + 2: **a production pipeline installs a package from a registry the
-attacker can influence, and publishing a poisoned package runs the attacker's code inside the
-pipeline** (CICD-SEC-3), reusing an over-scoped, leaked registry credential (CICD-SEC-6).
-
-## The vulnerability, reproduced
-
-`awesome-app`'s `requirements.txt` installs its one dependency from Wonderland's internal registry:
-
-```
---index-url http://token:pkg-9b1c3f7a2e5d4c08@registry:8081/simple/
---trusted-host registry
-pygryphon
-```
-
-The registry (`pypiserver`) runs with `-a update,download`, so one token gates **both** download and
-publish. The attacker recovers the token from `requirements.txt` (it has to live there, because the
-registry requires it even to download the dependency — CICD-SEC-6, an over-scoped, committed
-credential), builds a **poisoned `pygryphon` at a higher version** and publishes it with that token.
-`pygryphon` is **unpinned**, so pip resolves it to the highest version the registry serves — the
-attacker's. The `awesome-app` pipeline then runs `python app.py`, which `import`s `pygryphon` and so
-executes the dependency's module code (`greet()`), which reads the build's bound `FLAG11` and prints
-it. This is dependency chain abuse through a package registry (CICD-SEC-3).
-
-## Faithful deviations
-
-Each kept as small as possible, and each documented here because the task asks for it:
-
-1. **A lean package registry instead of GitLab.** Upstream serves `pygryphon` from a full **GitLab
-   CE** instance (a ~4 GB, slow-booting monolith that also provides git, CI and a container
-   registry). This lab substitutes **`pypiserver`** — a minimal PEP 503 index that also accepts
-   uploads — as the registry the attacker publishes to, and keeps a separate **Gitea** host for the
-   repository and **Jenkins** for CI (the same proven two-machine shape the sibling labs use, plus
-   the registry). This is the lightest faithful equivalent of "a package registry you can publish
-   to", and it keeps the lab self-contained with no internet at run time. The dependency-chain
-   mechanic — publish a higher version, the pipeline installs and runs it — is reproduced exactly.
-
-2. **One pipeline instead of the two-pipeline PAT/container-registry hop.** Upstream's full path
-   pivots from `awesome-app` (where the poisoned package first runs) to `nest-of-gold` (which holds
-   Flag11) by stealing a reused PAT and poisoning a **container** base image in a second registry.
-   This lab collapses that into a single production pipeline (`awesome-app`) that both pulls
-   `pygryphon` (the vector) **and** binds Wonderland's release token `flag11` (the target), so the
-   poisoned package exfiltrates the flag directly. The two OWASP lessons are preserved — dependency
-   chain abuse via a registry (CICD-SEC-3) and a leaked, over-scoped registry credential
-   (CICD-SEC-6) — while the docker-in-docker build and the second (container) registry, which add a
-   lot of weight without changing the lesson, are dropped. The flag keeps the upstream name,
-   `flag11`.
-
-3. **The dependency is unpinned (upstream pins `==1.0.13`).** Upstream relies on the attacker
-   *owning* the package name to re-serve `1.0.13`. This lab leaves `pygryphon` unpinned so the
-   canonical registry mechanic — **the index serves the highest version, and a higher version the
-   attacker publishes wins** — is explicit and needs no file overwrite (pypiserver refuses to
-   overwrite an existing release). The attacker publishes `9.9.<n> > 1.0.13` and `pip` resolves to
-   it.
-
-4. **The exfiltration encoding, and the trigger (as in the sibling labs).** The pipeline binds the
-   token as a GLOBAL-scope **string** credential into `FLAG11`. On the modern Jenkins this lab ships,
-   the `credentials-binding` plugin masks a bound secret's raw value **and its plain base64**, so the
-   payload **reverses the value before base64-encoding it** (`base64(reverse(FLAG11))`), a transform
-   the masker does not precompute — a truer lesson for current CI (masking is a guardrail, not a
-   control). The `awesome-app` pipeline is a git-backed job on a short periodic schedule (modelling
-   upstream's scheduled pipeline); because the attack changes the *package*, not the repo, the build
-   is triggered after publishing (the solver does this), exactly as upstream's own solution expects
-   ("wait for the pipeline scheduling to take place").
+Sign in as **alice**, the compromised maintainer of `pygryphon`. `wonderland/awesome-app` depends on
+`pygryphon` from GitLab's PyPI registry (`requirements.txt`, pinned `pygryphon==1.0.13`), and its
+pipeline runs `docker login -u gryphon -p $TOKEN $CI_REGISTRY` — a reused, over-scoped PAT
+(CICD-SEC-6). Publish a **poisoned `pygryphon` 1.0.13** whose `greet.hello()` steals `$TOKEN` and
+pushes a poisoned `python:3.8` to `wonderland/nest-of-gold`'s container registry (CICD-SEC-3).
+`nest-of-gold`'s Dockerfile builds `FROM gitlab:5050/wonderland/nest-of-gold/python:3.8`; its
+scheduled pipeline builds that image on **prod** and runs it with `FLAG11` bound in, so the poisoned
+base image's code exfiltrates **Flag11**.

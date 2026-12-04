@@ -1,16 +1,9 @@
 ## Your accounts
 
-
 | Service | Username | Password |
 | --- | --- | --- |
-| Gitea | — | — |
-| Package registry | — | — |
-| Jenkins | `alice` | `alice` |
+| GitLab | `alice` | `ali12345` |
 
-The public `Wonderland/awesome-app` on Gitea clones without an account; the package registry
-requires credentials you don't start with. The machines' addresses (`gitea`,
-`registry`, `jenkins`) are on the lab page once it's running.
-
-```
-git clone http://<gitea address>/Wonderland/awesome-app.git
-```
+`alice` is the compromised maintainer of the `pygryphon` package. GitLab redirects to its own
+hostname, so map the published GitLab address to the name `gitlab` in your hosts file (the container
+registry is then `gitlab:5050`). The machine addresses are on the lab page once it's running.

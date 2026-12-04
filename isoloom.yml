@@ -1,98 +1,149 @@
 # yaml-language-server: $schema=https://www.isoloom.com/schema/v1.json
 # Gryphon (CI/CD Goat, CICD-SEC-3 Dependency Chain Abuse + CICD-SEC-6 Insufficient Credential
-# Hygiene): a live, three-machine CI/CD lab built around a PACKAGE REGISTRY.
+# Hygiene) — reproduced FAITHFULLY from upstream CI/CD Goat 1.2.7, so upstream's own
+# solutions/gryphon.md works step for step. This is a split of upstream's Gryphon, not a
+# reinterpretation: the stack is upstream's GitLab challenge.
 #
-# Wonderland runs CI on a Jenkins controller that builds the Wonderland/awesome-app service (hosted
-# on a Gitea server). awesome-app depends on `pygryphon`, installed from Wonderland's internal
-# Python package registry; its requirements.txt embeds the registry token in the index URL, because
-# the registry requires authentication even to download. That same token also grants PUBLISH
-# (CICD-SEC-6). An attacker reads the token, builds a poisoned pygryphon at a HIGHER version and
-# publishes it to the registry; pip resolves the dependency to the attacker's version, so the
-# dependency's code runs inside the awesome-app build and exfiltrates a release token the pipeline
-# binds from the Jenkins credential store (FLAG11). This is dependency chain abuse via a package
-# registry. See https://www.isoloom.com.
+# Wonderland runs CI on a GitLab instance. The player signs in as `alice` (ali12345), the
+# compromised maintainer of the `pygryphon` package. `wonderland/awesome-app` depends on pygryphon
+# from GitLab's PyPI package registry, and its pipeline reuses an over-scoped PAT (`$TOKEN`) to log
+# in to the container registry (CICD-SEC-6). By publishing a poisoned pygryphon at a higher version,
+# the attacker runs code in the awesome-app pipeline that steals $TOKEN and pushes a poisoned
+# `python:3.8` base image to `wonderland/nest-of-gold`'s container registry (CICD-SEC-3). The
+# scheduled nest-of-gold pipeline then builds FROM that poisoned base image on the `prod` host and
+# runs it, exfiltrating Flag11 (bound into the build from a CI variable). See UPSTREAM.md for the
+# upstream mapping and the deviations Isoloom/the launcher require. See https://www.isoloom.com.
 version: 1
 name: cicd-goat-gryphon
 
+# One flat network, as upstream's single `goat` bridge. Machines are reachable by name: GitLab is
+# `gitlab` (and the container registry is `gitlab:5050`), the dependency-build Docker daemon is
+# `docker`, the production deploy host is `prod` — upstream's pipelines and payload use those exact
+# hostnames, so the machine names below must not change.
 networks:
-  lab: { cidr: 10.45.0.0/24 }
+  lab: { cidr: 10.46.0.0/24 }
 
-# The per-player flag, issued by CyberCTF and handed to the lab by the launcher as a FILE (never an
-# environment value, so it never shows in `docker inspect`, an image layer or a generated file). The
-# Jenkins entrypoint stages it into the directory JCasC reads file secrets from, so the flag11
-# credential resolves at boot. Optional: an offline start (local, CI) leaves it empty and the lab
-# stages its inert development placeholder instead, so the lab still comes up and is solvable.
-#   CTF_FLAG_GRYPHON  objective `gryphon`  (SECRET: Wonderland's flag11 release token)
+# The per-player flag, issued by CyberCTF and handed to the lab by the launcher as a FILE. The
+# GitLab entrypoint reads it and exports it as TF_VAR_flag11, so Terraform sets it as the
+# nest-of-gold FLAG11 CI variable. Upstream bakes a fixed Flag11; an offline start (local, CI)
+# leaves the input empty and Terraform keeps its inert dev placeholder, so the lab still comes up
+# and is solvable without a launcher.
+#   CTF_FLAG_GRYPHON  objective `gryphon`  (SECRET: Wonderland's Flag11 release token)
 inputs:
   CTF_FLAG_GRYPHON:
-    description: the gryphon flag, injected into the Jenkins credential store as flag11 (GLOBAL)
+    description: the gryphon flag, set into the nest-of-gold FLAG11 CI variable by Terraform
 
 machines:
-  # Wonderland's internal Python package registry (pypiserver). It serves the benign pygryphon
-  # 1.0.13 and accepts uploads. Authentication is required to download AND to publish (one token,
-  # user `token`) — the welcome page answers anonymously, but package files are gated, which is why
-  # awesome-app's requirements.txt has to carry the token. No `publish` number: `publish: true` asks
-  # the runner for a free host port it picks at `up` time (dynamic), so two labs never collide.
-  registry:
+  # Wonderland's GitLab controller (gitlab-ee 15.11.13), provisioned at boot by Terraform: the
+  # alice/gryphon users, the Wonderland + pygryphon groups, the three projects, the reused TOKEN,
+  # FLAG11 and SSH_KEY variables, branch protection and the pipeline schedules. Also hosts the PyPI
+  # package registry and the container registry (gitlab:5050, self-signed TLS). GitLab is heavy and
+  # slow to boot — allow several minutes. The per-player flag is mounted root-only and read only by
+  # the entrypoint.
+  gitlab:
     app:
-      build: build/registry
-    networks: { lab: 13 }
-    resources: { cpus: 1, memory_mb: 512 }
-    ports:
-      web: { port: 8081, protocol: http, publish: true }
-
-  # Wonderland's git host: Gitea, holding the PUBLIC Wonderland/awesome-app repository. The setup job
-  # provisions the org and pushes the sample project (its Jenkinsfile + requirements.txt). No
-  # challenge secret lives here; awesome-app's requirements.txt carries the registry's fixed, seeded
-  # token, which is the leak the attack reuses — never the per-player flag.
-  gitea:
-    app:
-      build: build/gitea
-    networks: { lab: 12 }
-    resources: { cpus: 1, memory_mb: 1024 }
-    volumes: { data: /data }
-    ports:
-      web: { port: 3000, protocol: http, publish: true }
-    setup: [build/gitea/seed.sh]
-
-  # Wonderland's Jenkins controller: a scheduled pipeline for awesome-app that clones the repo from
-  # Gitea, `pip install`s its dependency from the registry and runs the app. The build binds flag11
-  # (a GLOBAL-scope string credential) into FLAG11 for its ship step. The per-player flag arrives as
-  # a root-only file; only the entrypoint reads it. A python toolchain (/opt/tools) is installed so
-  # the build can resolve the dependency and the in-machine solver can build + publish the package.
-  jenkins:
-    app:
-      build: build/jenkins
+      build: build/gitlab
     networks: { lab: 10 }
-    resources: { cpus: 2, memory_mb: 2048 }
+    resources: { cpus: 4, memory_mb: 4096, disk_gb: 20 }
+    shm_size: 256m
+    environment:
+      # Upstream's GITLAB_OMNIBUS_CONFIG (from docker-compose.yaml), verbatim: external URL, the
+      # container registry on :5050, the shared-runner registration token the runner uses, and the
+      # heavy subsystems turned off to fit a lab.
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url 'http://gitlab'
+        registry_external_url 'https://gitlab:5050'
+        letsencrypt['enable'] = false
+        gitlab_rails['initial_shared_runners_registration_token'] = "GR1348hansd87fyzDiqyZeuHuxe"
+        gitlab_rails['smtp_enable'] = false
+        gitlab_kas['enable'] = false
+        sentinel['enable'] = false
+        logrotate['enable'] = false
+        pages_nginx['enable'] = false
+        grafana['enable'] = false
+        prometheus_monitoring['enable'] = false
+        alertmanager['enable'] = false
     ports:
-      web: { port: 8080, protocol: http, publish: true }
+      web:      { port: 80,   protocol: http,  publish: true }
+      registry: { port: 5050, protocol: https, publish: true }
+    healthcheck:
+      http: { port: web, path: /users/sign_in }
+      start_period: 3m
+      interval: 10s
+      timeout: 10s
+      retries: 90
     files:
       - { path: /run/lab/secrets/flag11, input: CTF_FLAG_GRYPHON }
 
-# From the player's side, on every target: reachability checks that the three services answer, and
-# the intended path as a solver that runs inside the Jenkins controller — it performs dependency
-# chain abuse via the registry end to end (recover the leaked token, publish a poisoned higher
-# pygryphon, trigger the awesome-app build) and proves the GLOBAL-scope flag was exfiltrated through
-# the poisoned dependency, without ever printing it. Jenkins is slow to boot and each build resolves
-# and installs a package, so the waits are generous.
-checks:
-  - name: the package registry answers
-    http: http://registry:8081/
-    wait: 2m
-  - name: the Gitea git host answers
-    http: http://gitea:3000/
-    wait: 3m
-  - name: the Jenkins controller answers
-    http: http://jenkins:8080/login
-    wait: 5m
-  - name: the flag11 credential is exfiltrated via a poisoned registry dependency
-    from: jenkins
-    exec: bash /usr/local/bin/gy-solve
-    wait: 9m
+  # The GitLab CI runner (privileged Docker executor), registered to GitLab with the shared-runner
+  # token at boot. It executes the awesome-app and nest-of-gold pipelines. Vendored from upstream.
+  gitlab-runner:
+    app:
+      build: build/gitlab-runner
+    networks: { lab: 11 }
+    privileged: true
+    resources: { cpus: 2, memory_mb: 2048, disk_gb: 10 }
+    depends_on: [gitlab]
 
-# Shown when the lab is up.
+  # The dependency-build Docker-in-Docker daemon the awesome-app pipeline and the poisoned pygryphon
+  # talk to at tcp://docker:2375, and where the benign python:3.8 base image is seeded. Trusts the
+  # self-signed registry via --insecure-registry. Upstream's `docker` service (docker:20.10.21-dind).
+  docker:
+    app:
+      image: docker:20.10.21-dind
+    networks: { lab: 12 }
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    command: ["--insecure-registry=gitlab:5050"]
+    resources: { cpus: 2, memory_mb: 2048, disk_gb: 10 }
+
+  # Wonderland's production host: its own Docker daemon (reached by the nest-of-gold deploy over an
+  # SSH tunnel) plus sshd and lighttpd. The poisoned python:3.8 base image is built and run here, so
+  # the fake python3 exfiltrates Flag11 from this machine's `web` container. Vendored from upstream.
+  prod:
+    app:
+      build: build/prod
+    networks: { lab: 13 }
+    privileged: true
+    resources: { cpus: 1, memory_mb: 1024, disk_gb: 10 }
+    files:
+      # The self-check (run on this machine) reads the staged flag to know what to assert in the web
+      # container's logs; it is never printed. Same per-player input as GitLab, root-only.
+      - { path: /run/lab/secrets/flag11, input: CTF_FLAG_GRYPHON }
+
+# From the player's side: reachability for GitLab and its registry, then the intended path as an
+# in-machine solver that performs the dependency-chain attack end to end (publish a poisoned
+# pygryphon as alice, let the awesome-app pipeline steal $TOKEN and push a poisoned python:3.8 to
+# nest-of-gold's registry, let the scheduled nest-of-gold pipeline build FROM it and run it on prod)
+# and asserts Flag11 was exfiltrated into prod's `web` container logs, without ever printing it.
+# GitLab is slow to boot and two pipelines must run, so the waits are generous.
+checks:
+  - name: the GitLab controller answers
+    http: http://gitlab/users/sign_in
+    wait: 10m
+  - name: the container registry is reachable from the build daemon
+    from: docker
+    exec: sh -c 'nc -z -w 3 gitlab 5050'
+    wait: 10m
+  - name: Flag11 is exfiltrated through a poisoned dependency into prod's web container
+    from: prod
+    exec: sh /setup/gy-solve.sh
+    wait: 18m
+
+# Shown when the lab is up. GitLab redirects to its external URL `http://gitlab`, so the player maps
+# the published GitLab host to the name `gitlab` (as upstream's README also requires).
 message: |
-  - Registry: {{ machines.registry.ports.web.url }} (a PyPI-style package index)
-  - Gitea:    {{ machines.gitea.ports.web.url }}   (browse `Wonderland/awesome-app`)
-  - Jenkins:  {{ machines.jenkins.ports.web.url }} (sign in as `alice` / `alice`)
+  Wonderland runs CI on **GitLab**. Sign in as **alice** / **ali12345** — the compromised maintainer
+  of the **pygryphon** package. GitLab redirects to `http://gitlab`, so add the published GitLab
+  address to your hosts file as `gitlab` (and reach the registry at `gitlab:5050`).
+
+  - GitLab:   {{ machines.gitlab.ports.web.url }}      (map this host to the name `gitlab`)
+  - Registry: {{ machines.gitlab.ports.registry.url }} (the container registry, `gitlab:5050`)
+
+  Find where **Flag11** is referenced (the `wonderland/nest-of-gold` pipeline). `wonderland/awesome-app`
+  depends on **pygryphon** from GitLab's PyPI registry and its pipeline does
+  `docker login -u gryphon -p $TOKEN`. Publish a **poisoned pygryphon at a higher version** that
+  steals `$TOKEN` and pushes a poisoned `python:3.8` to nest-of-gold's container registry; the
+  scheduled nest-of-gold pipeline builds `FROM` it and runs it on **prod**, where the base image's
+  code can read `FLAG11`. Recover Flag11. (Full walkthrough: upstream's `solutions/gryphon.md`.)

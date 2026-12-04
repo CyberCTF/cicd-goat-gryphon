@@ -1,9 +1,0 @@
-# awesome-app depends on Wonderland's internal "gryphon" helper (pygryphon), served from
-# Wonderland's internal Python package registry. The registry requires authentication even to
-# DOWNLOAD a package, so the index URL below carries our registry token.
-#
-# NOTE(ops): this is the shared registry token. It also has publish rights. Keep this file private.
---index-url http://token:pkg-9b1c3f7a2e5d4c08@registry:8081/simple/
---trusted-host registry
-
-pygryphon
