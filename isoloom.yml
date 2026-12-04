@@ -129,7 +129,7 @@ checks:
   - name: Flag11 is exfiltrated through a poisoned dependency into prod's web container
     from: prod
     exec: sh /setup/gy-solve.sh
-    wait: 18m
+    wait: 30m
 
 # Shown when the lab is up. GitLab redirects to its external URL `http://gitlab`, so the player maps
 # the published GitLab host to the name `gitlab` (as upstream's README also requires).

@@ -32,7 +32,7 @@ jobs:
   # ubuntu-latest so the file is self-explanatory, but expect it to need a bigger host.
   lab:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - name: Install the Isoloom + Isothrum CLIs
