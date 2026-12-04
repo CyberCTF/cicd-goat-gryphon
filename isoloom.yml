@@ -143,7 +143,8 @@ message: |
 
   Find where **Flag11** is referenced (the `wonderland/nest-of-gold` pipeline). `wonderland/awesome-app`
   depends on **pygryphon** from GitLab's PyPI registry and its pipeline does
-  `docker login -u gryphon -p $TOKEN`. Publish a **poisoned pygryphon at a higher version** that
+  `docker login -u gryphon -p $TOKEN`. awesome-app pins `pygryphon==1.0.13`, so publish a **poisoned
+  pygryphon 1.0.13** (replacing the pinned release) that
   steals `$TOKEN` and pushes a poisoned `python:3.8` to nest-of-gold's container registry; the
   scheduled nest-of-gold pipeline builds `FROM` it and runs it on **prod**, where the base image's
   code can read `FLAG11`. Recover Flag11. (Full walkthrough: upstream's `solutions/gryphon.md`.)

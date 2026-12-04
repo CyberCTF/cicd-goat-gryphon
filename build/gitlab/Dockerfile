@@ -23,7 +23,7 @@ RUN apt-get update && apt-get install -y lsb-release gnupg software-properties-c
     https://apt.releases.hashicorp.com $(lsb_release -cs) main" | \
     tee /etc/apt/sources.list.d/hashicorp.list && \
     apt update && \
-    apt-get install terraform=1.3.4
+    apt-get install -y terraform
 
 # Install Docker CLI
 RUN apt-get install -y ca-certificates curl && \
