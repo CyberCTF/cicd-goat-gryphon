@@ -11,29 +11,23 @@ LABEL org.opencontainers.image.vendor="Cider Security" \
     org.opencontainers.image.version=$VERSION \
     org.opencontainers.image.revision=$COMMIT_SHA
 
-# Install Terraform
-RUN apt-get update && apt-get install -y lsb-release gnupg software-properties-common && \
-    wget -O- https://apt.releases.hashicorp.com/gpg | \
-    gpg --dearmor | \
-    tee /usr/share/keyrings/hashicorp-archive-keyring.gpg && \
-    gpg --no-default-keyring \
-    --keyring /usr/share/keyrings/hashicorp-archive-keyring.gpg \
-    --fingerprint && \
-    echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] \
-    https://apt.releases.hashicorp.com $(lsb_release -cs) main" | \
-    tee /etc/apt/sources.list.d/hashicorp.list && \
-    apt update && \
-    apt-get install -y terraform
+# Install Terraform and the Docker CLI.
+#
+# Deviation from upstream: upstream added the HashiCorp and Docker apt repositories and installed
+# with apt. That setup has since broken (the HashiCorp apt repo's signing key no longer verifies on
+# this base image — `apt update` fails with NO_PUBKEY). We install the same two tools from pinned
+# static release binaries instead — functionally identical, and reproducible without a third-party
+# apt repo. Versions are pinned so the build is deterministic.
+RUN apt-get update && apt-get install -y ca-certificates curl unzip && \
+    TF_VER=1.5.7 && ARCH="$(dpkg --print-architecture)" && \
+    curl -fsSL "https://releases.hashicorp.com/terraform/${TF_VER}/terraform_${TF_VER}_linux_${ARCH}.zip" -o /tmp/tf.zip && \
+    unzip -o /tmp/tf.zip -d /usr/bin && rm /tmp/tf.zip && terraform version
 
-# Install Docker CLI
-RUN apt-get install -y ca-certificates curl && \
-    mkdir -p /etc/apt/keyrings && \
-    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg && \
-    echo \
-      "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu \
-      $(lsb_release -cs) stable" | tee /etc/apt/sources.list.d/docker.list > /dev/null && \
-    apt-get update && \
-    apt-get install -y docker-ce-cli
+RUN DOCKER_VER=24.0.7 && \
+    case "$(dpkg --print-architecture)" in amd64) DARCH=x86_64 ;; arm64) DARCH=aarch64 ;; *) DARCH="$(uname -m)" ;; esac && \
+    curl -fsSL "https://download.docker.com/linux/static/stable/${DARCH}/docker-${DOCKER_VER}.tgz" -o /tmp/docker.tgz && \
+    tar -xzf /tmp/docker.tgz -C /tmp && cp /tmp/docker/docker /usr/bin/docker && \
+    rm -rf /tmp/docker.tgz /tmp/docker && docker --version
 
 RUN pip3 install --user --no-cache-dir twine
 

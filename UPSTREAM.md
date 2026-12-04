@@ -47,6 +47,14 @@ provisions only Gryphon's resources.
    pygryphon as alice, triggers the awesome-app and nest-of-gold pipelines, and asserts the
    per-player Flag11 lands in prod's `web` container logs — upstream's own assertion, without an
    external attacker server and without ever printing the flag.
+6. **Build-time toolchain install.** Upstream's `build/gitlab/Dockerfile` added the HashiCorp and
+   Docker **apt repositories** and installed Terraform and the Docker CLI with `apt`. That signing
+   setup has since broken (HashiCorp's apt repo key no longer verifies on the `gitlab-ee:15.11.13`
+   base — `apt update` fails with `NO_PUBKEY`). We install the same two tools from **pinned static
+   release binaries** instead (Terraform 1.5.7 from `releases.hashicorp.com`, Docker CLI 24.0.7 from
+   `download.docker.com/linux/static`). This is a build-only change — the image contains the same
+   `terraform` and `docker` binaries; nothing about the challenge, its versions-in-use or the runtime
+   behaviour changes.
 
 Everything else — the attack, the two-pipeline chain, the GitLab/runner/dind/prod topology, the
 hostnames (`gitlab`, `docker`, `prod`), the tokens, the users, the `.gitlab-ci.yml` files and the
