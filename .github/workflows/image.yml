@@ -1,0 +1,44 @@
+name: Publish lab images
+
+# The lab's images, built from build/ and pushed to Docker Hub as cyberctf/<lab>:<machine> (the
+# names isoloom.yml gives them with `app.image`). A run pulls them instead of building; a cloud's
+# container service can only pull them.
+on:
+  push:
+    branches: [main]
+    paths:
+      - build/**
+      - isoloom.yml
+      - .github/workflows/image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    # Skip the template itself (by name, evaluable before checkout).
+    if: github.repository != 'CyberCTF/Lab-Template'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The Isoloom release the lab is published with (matches the other workflows here).
+      - name: Install the Isoloom CLI
+        run: cargo install isoloom@1.0.9
+      # The Compose file names each machine's image and its build.
+      - name: Generate the Docker edition
+        run: isoloom generate --target docker
+      - name: Build and publish to Docker Hub
+        uses: FAKGR0UP/docker-compose-publishing-tag-by-services@2cbaa83b3a5cce8c04da4b4483309320ac38d008
+        with:
+          docker_hub_username: ${{ secrets.DOCKER_ORGA }}
+          docker_hub_org_name: ${{ secrets.DOCKER_ORGA }}
+          docker_hub_org_token: ${{ secrets.DOCKER_OAT }}
+          docker_compose_files: .isoloom/docker/compose.yml
+          # GitLab EE 15.11 has no arm64 base image to build FROM, so amd64 only
+          # (cloud runs amd64; this lab can't run under arm emulation anyway).
+          platforms: "linux/amd64"
