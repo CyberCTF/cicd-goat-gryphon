@@ -24,8 +24,15 @@ jobs:
 
   # Runs the lab for real (development evidence) through the Isothrum runner: with no flag input it
   # comes up on the inert dev placeholder and must pass its checks, the full solver included.
+  #
+  # HEAVY: this is upstream's GitLab stack — GitLab EE + a privileged runner + Docker-in-Docker +
+  # the prod host, ~9 GB RAM / 9 CPUs / ~50 GB disk, and ~15-20 min to boot GitLab, provision it
+  # with Terraform and run the two pipelines. It does NOT fit GitHub's standard 7 GB runner; use a
+  # larger runner (set `runs-on` to your org's big-runner label, ≥16 GB recommended). Left on
+  # ubuntu-latest so the file is self-explanatory, but expect it to need a bigger host.
   lab:
     runs-on: ubuntu-latest
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - name: Install the Isoloom + Isothrum CLIs

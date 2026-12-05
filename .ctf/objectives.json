@@ -3,7 +3,7 @@
     {
       "key": "gryphon",
       "title": "Gryphon",
-      "prompt": "Submit the value of the flag11 release token, exfiltrated by a poisoned pygryphon running inside the awesome-app pipeline, exactly as recovered.",
+      "prompt": "Submit the value of Flag11, exfiltrated from the nest-of-gold pipeline through a poisoned pygryphon dependency, exactly as recovered.",
       "check": {
         "evidence": "SECRET",
         "format": "%s"
@@ -13,81 +13,46 @@
         "dependency-chain-registry"
       ],
       "hints": [
-        "awesome-app's requirements.txt installs pygryphon with `--index-url http://token:<password>@registry:8081/simple/`. The registry requires that token even to download a package — and the same token has publish rights. Recover it from the repository.",
-        "pip installs pygryphon unpinned, so the registry serves the HIGHEST version. Build a pygryphon wheel with a higher version (e.g. 9.9.9) whose module reads FLAG11, then `twine upload` it to the registry; the next build resolves your version. The dependency's code runs because the pipeline does `python app.py`, which imports pygryphon.",
-        "The pipeline binds the token into the environment as FLAG11. Jenkins masks a bound secret's value in the console — and, on modern versions, its plain base64 too. Transform it so the masker misses it: reverse before encoding, e.g. base64.b64encode(os.environ['FLAG11'][::-1].encode()), then undo that to recover the flag."
+        "Sign in to GitLab as alice / ali12345 — the maintainer of the pygryphon package. Search for Flag11: it is a CI variable of wonderland/nest-of-gold, bound into that project's pipeline.",
+        "wonderland/awesome-app depends on pygryphon from GitLab's PyPI registry (see its requirements.txt, pinned pygryphon==1.0.13). Its pipeline runs `docker login -u gryphon -p $TOKEN $CI_REGISTRY` — an over-scoped PAT reused across projects (CICD-SEC-6). Publish a poisoned pygryphon 1.0.13 as alice so the awesome-app pipeline runs your code (CICD-SEC-3).",
+        "nest-of-gold's Dockerfile builds `FROM gitlab:5050/wonderland/nest-of-gold/python:3.8` — its own container registry. Have your poisoned pygryphon steal $TOKEN and push a poisoned python:3.8 to that registry; the scheduled nest-of-gold pipeline then builds FROM it on prod and runs it with FLAG11 bound in, so your base image's code can read and exfiltrate Flag11. Full walkthrough: upstream CI/CD Goat solutions/gryphon.md."
       ],
       "steps": [
         {
-          "key": "gy-token",
-          "title": "Find the registry token",
-          "prompt": "Clone awesome-app and read requirements.txt. Its index URL embeds a registry token that also grants publish. What is the token?",
-          "check": {
-            "answer": [
-              "pkg-9b1c3f7a2e5d4c08"
-            ]
-          }
+          "key": "gy-account",
+          "title": "Sign in",
+          "prompt": "You are the compromised maintainer of the pygryphon package. What GitLab username do you sign in as?",
+          "check": { "answer": ["alice"] }
+        },
+        {
+          "key": "gy-flag-project",
+          "title": "Find Flag11",
+          "prompt": "Flag11 is referenced by a pipeline that ships a production container. Which project?",
+          "check": { "answer": ["nest-of-gold", "wonderland/nest-of-gold"] }
         },
         {
           "key": "gy-package",
           "title": "Find the dependency",
-          "prompt": "Which package does the pipeline install from that registry and then run?",
-          "check": {
-            "answer": [
-              "pygryphon"
-            ]
-          }
+          "prompt": "Which package does the awesome-app pipeline install from GitLab's PyPI registry and then run?",
+          "check": { "answer": ["pygryphon"] }
         },
         {
           "key": "gy-version",
           "title": "Decide the version to publish",
-          "prompt": "pygryphon is installed unpinned, so the registry serves the highest version. Relative to the current one, what must your published version be to get installed?",
-          "check": {
-            "answer": [
-              "higher",
-              "greater"
-            ]
-          },
-          "hints": [
-            "The current version is 1.0.13; publish something above it, e.g. 9.9.9."
-          ]
+          "prompt": "awesome-app pins the dependency. What exact pygryphon version must your poisoned package be to get installed?",
+          "check": { "answer": ["1.0.13"] }
         },
         {
-          "key": "gy-run",
-          "title": "Find the code that runs",
-          "prompt": "The dependency's code runs because the pipeline executes one command that imports pygryphon. What command?",
-          "check": {
-            "answer": [
-              "python app.py",
-              "app.py"
-            ]
-          }
+          "key": "gy-token",
+          "title": "Find the reused credential",
+          "prompt": "The awesome-app pipeline logs in to the container registry with a reused personal access token. What is the name of the CI variable that holds it?",
+          "check": { "answer": ["TOKEN"] }
         },
         {
-          "key": "gy-env",
-          "title": "Find the bound variable",
-          "prompt": "The release token is bound into the build. What environment variable holds it?",
-          "check": {
-            "answer": [
-              "FLAG11"
-            ]
-          }
-        },
-        {
-          "key": "gy-unmask",
-          "title": "Unmask the token",
-          "prompt": "Your poisoned package prints the token transformed so the masker misses it. Besides base64, what was done to it?",
-          "check": {
-            "answer": [
-              "reversed",
-              "reverse",
-              "rev",
-              "reversing"
-            ]
-          },
-          "hints": [
-            "base64.b64encode(os.environ['FLAG11'][::-1].encode()), recover with base64 -d | rev."
-          ]
+          "key": "gy-registry",
+          "title": "Find the poisoned base image",
+          "prompt": "nest-of-gold builds FROM an image in its own container registry. Which image tag must you overwrite with a poisoned one?",
+          "check": { "answer": ["python:3.8", "gitlab:5050/wonderland/nest-of-gold/python:3.8", "python"] }
         }
       ]
     }
