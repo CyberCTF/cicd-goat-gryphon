@@ -42,6 +42,9 @@ machines:
   # the entrypoint.
   gitlab:
     app:
+      # Published on Docker Hub by .github/workflows/image.yml; a run pulls this image
+      # and only builds build/gitlab when it can't (a cloud container service can only pull).
+      image: cyberctf/cicd-goat-gryphon:gitlab
       build: build/gitlab
     networks: { lab: 10 }
     resources: { cpus: 4, memory_mb: 4096, disk_gb: 20 }
@@ -79,6 +82,9 @@ machines:
   # token at boot. It executes the awesome-app and nest-of-gold pipelines. Vendored from upstream.
   gitlab-runner:
     app:
+      # Published on Docker Hub by .github/workflows/image.yml; a run pulls this image
+      # and only builds build/gitlab-runner when it can't (a cloud container service can only pull).
+      image: cyberctf/cicd-goat-gryphon:gitlab-runner
       build: build/gitlab-runner
     networks: { lab: 11 }
     privileged: true
@@ -103,6 +109,9 @@ machines:
   # the fake python3 exfiltrates Flag11 from this machine's `web` container. Vendored from upstream.
   prod:
     app:
+      # Published on Docker Hub by .github/workflows/image.yml; a run pulls this image
+      # and only builds build/prod when it can't (a cloud container service can only pull).
+      image: cyberctf/cicd-goat-gryphon:prod
       build: build/prod
     networks: { lab: 13 }
     privileged: true
