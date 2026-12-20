@@ -5,6 +5,7 @@
   "description": "A faithful split of CI/CD Goat's Gryphon challenge on GitLab. Wonderland's awesome-app pipeline installs its pygryphon dependency from GitLab's PyPI registry and reuses an over-scoped PAT to log in to the container registry. Sign in as alice (pygryphon's compromised maintainer), publish a poisoned pygryphon that steals the token and pushes a poisoned python:3.8 base image to nest-of-gold's registry, whose scheduled pipeline builds FROM it and exfiltrates Flag11 (OWASP CICD-SEC-3 and CICD-SEC-6).",
   "category": "cicd",
   "difficulty": 3,
+  "launch_minutes": 25,
   "evidence_kind": "SECRET",
   "capabilities": [
     "dependency-chain-registry"
